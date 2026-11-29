@@ -40,6 +40,9 @@ pnpm-debug.log*
 .env.development.local
 .env.test.local
 .env.production.local
+.env.*
+*.env
+!.env.example
 
 # Vercel
 .vercel
@@ -110,3 +113,6 @@ build/
 .react-router/
 temp/
 scripts/
+
+# Local-only server notes
+DEPLOY.local.md

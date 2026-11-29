@@ -66,9 +66,38 @@ services:
     (Settings → Developer settings → Personal access tokens), saved with the
     **"access tokens"** note. Use it as `GHCR_PAT`; if it's expired or revoked,
     regenerate it there and update the Passbolt entry.
-- SSH access to the server (`ssh knbl_plane` working).
+- SSH access to the server (`ssh knbl_plane` working) — see **SSH access** below.
 - Docker + Docker Compose v2 locally.
 - Building on a non‑amd64 machine? You'll cross-build for the server's amd64 (see §5).
+
+### SSH access
+
+The server's real IP is **not** committed (public repo). It is in the git-ignored
+`DEPLOY.local.md` at the repo root (and in the maintainer's Claude memory). Add this
+to `~/.ssh/config`:
+
+```
+Host knbl_plane
+  HostName <SERVER_IP from DEPLOY.local.md>
+  User deploy
+  IdentityFile ~/.ssh/id_ed25519_knbl_plane
+  IdentitiesOnly yes
+  ServerAliveInterval 60
+```
+
+- Login is **key-only for practical purposes**: root password login over SSH is
+  disabled, and repeated failed attempts get the client rate-limited by sshd.
+- To authorize a new key: append its public key to `/home/deploy/.ssh/authorized_keys`
+  on the server. If you've lost access entirely, use Hetzner Cloud Console →
+  server → **Rescue** → *Enable rescue & power cycle*, **tick your SSH key** in the
+  dialog (otherwise you only get a one-time password), power-cycle, SSH in as `root`
+  to the rescue system, `mount /dev/sda1 /mnt`, append the key to
+  `/mnt/home/deploy/.ssh/authorized_keys` (owner 1000:1000, mode 600), `umount`,
+  `reboot`. Never use **Rebuild** — it wipes the database and uploads.
+- The Hetzner web Console mangles pasted text and shifted punctuation (`:` `>` `_`);
+  don't rely on it for typing keys or commands.
+- Env files live only on the server (`~/plane/.env` and `~/plane/apps/api/.env`) and
+  are git-ignored; keep a private local copy, never commit them.
 
 ---
 
