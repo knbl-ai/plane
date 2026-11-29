@@ -24,6 +24,7 @@ from django.db.models import Subquery
 
 # Third Party imports
 from celery import shared_task
+from plane.utils.exception_logger import log_exception
 from bs4 import BeautifulSoup
 
 
@@ -150,6 +151,15 @@ def get_new_comment_mentions(new_value, old_value):
     return new_mentions
 
 
+def get_notification_preference(user_id):
+    # Users created in bulk/by script may have no preference row; fall back to defaults
+    # instead of aborting the whole notification task.
+    preference = UserNotificationPreference.objects.filter(user_id=user_id).first()
+    if preference is None:
+        preference = UserNotificationPreference.objects.create(user_id=user_id)
+    return preference
+
+
 def create_mention_notification(project, notification_comment, issue, actor_id, mention_id, issue_id, activity):
     return Notification(
         workspace=project.workspace,
@@ -173,7 +183,7 @@ def create_mention_notification(project, notification_comment, issue, actor_id, 
                 "id": str(activity.get("id")),
                 "verb": str(activity.get("verb")),
                 "field": str(activity.get("field")),
-                "actor": str(triggered_by_id),
+                "actor": str(actor_id),
                 "new_value": str(activity.get("new_value")),
                 "old_value": str(activity.get("old_value")),
                 "old_identifier": (str(activity.get("old_identifier")) if activity.get("old_identifier") else None),
@@ -312,7 +322,7 @@ def notifications(
                 else:
                     sender = "in_app:issue_activities:subscribed"
 
-                preference = UserNotificationPreference.objects.get(user_id=subscriber)
+                preference = get_notification_preference(subscriber)
 
                 for issue_activity in issue_activities_created:
                     # If activity done in blocking then blocked by email should not go
@@ -460,7 +470,7 @@ def notifications(
 
             for mention_id in comment_mentions:
                 if mention_id != actor_id:
-                    preference = UserNotificationPreference.objects.get(user_id=mention_id)
+                    preference = get_notification_preference(mention_id)
                     for issue_activity in issue_activities_created:
                         notification = create_mention_notification(
                             project=project,
@@ -517,7 +527,7 @@ def notifications(
 
             for mention_id in new_mentions:
                 if mention_id != actor_id:
-                    preference = UserNotificationPreference.objects.get(user_id=mention_id)
+                    preference = get_notification_preference(mention_id)
                     if (
                         last_activity is not None
                         and last_activity.field == "description"
@@ -666,5 +676,5 @@ def notifications(
             EmailNotificationLog.objects.bulk_create(bulk_email_logs, batch_size=100, ignore_conflicts=True)
         return
     except Exception as e:
-        print(e)
+        log_exception(e)
         return

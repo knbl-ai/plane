@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup
 
 # Third party imports
 from celery import shared_task
+from django.conf import settings
 from django.core.mail import EmailMultiAlternatives, get_connection
 from django.template.loader import render_to_string
 
@@ -167,8 +168,15 @@ def send_email_notification(issue_id, notification_data, receiver_id, email_noti
 
             # Skip if base api is not present
             if not base_api:
-                logging.getLogger("plane.worker").error(f"Base API URL not found in Redis for issue {issue_id}. Skipping email notification.")
-                return
+                # Redis key expires (TTL 10 min); fall back to the configured web URL
+                # instead of silently dropping the email.
+                base_api = (settings.WEB_URL or "").rstrip("/") or None
+                if not base_api:
+                    logging.getLogger("plane.worker").error(
+                        f"Base API URL not found in Redis or settings for issue {issue_id}. Skipping email notification."
+                    )
+                    release_lock(lock_id=lock_id)
+                    return
 
             data = create_payload(notification_data=notification_data)
 
@@ -271,8 +279,9 @@ def send_email_notification(issue_id, notification_data, receiver_id, email_noti
                     port=int(EMAIL_PORT),
                     username=EMAIL_HOST_USER,
                     password=EMAIL_HOST_PASSWORD,
-                    use_tls=EMAIL_USE_TLS == "1",
-                    use_ssl=EMAIL_USE_SSL == "1",
+                    use_tls=str(EMAIL_USE_TLS).strip().lower() in ("1", "true", "yes", "on"),
+                    use_ssl=str(EMAIL_USE_SSL).strip().lower() in ("1", "true", "yes", "on"),
+                    timeout=30,
                 )
 
                 msg = EmailMultiAlternatives(
