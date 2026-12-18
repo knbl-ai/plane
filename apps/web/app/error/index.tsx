@@ -1,3 +1,9 @@
+/**
+ * Copyright (c) 2023-present Plane Software, Inc. and contributors
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * See the LICENSE file for details.
+ */
+
 // hooks
 import { useAppRouter } from "@/hooks/use-app-router";
 // layouts
@@ -15,5 +21,5 @@ export function CustomErrorComponent({ error }: { error: unknown }) {
     return <DevErrorComponent error={error} onGoHome={handleGoHome} onReload={handleReload} />;
   }
 
-  return <ProdErrorComponent onGoHome={handleGoHome} />;
+  return <ProdErrorComponent onGoHome={handleGoHome} onReload={handleReload} />;
 }

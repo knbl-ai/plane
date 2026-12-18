@@ -1,3 +1,7 @@
+# Copyright (c) 2023-present Plane Software, Inc. and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# See the LICENSE file for details.
+
 # Module imports
 from .base import BaseSerializer
 from rest_framework import serializers
@@ -22,7 +26,8 @@ class StateSerializer(BaseSerializer):
             "sequence",
             "order",
         ]
-        read_only_fields = ["workspace", "project"]
+        # Defaults only change through mark_as_default, which also clears the old one
+        read_only_fields = ["workspace", "project", "default"]
 
     def validate(self, attrs):
         if attrs.get("group") == StateGroup.TRIAGE.value:

@@ -1,3 +1,9 @@
+/**
+ * Copyright (c) 2023-present Plane Software, Inc. and contributors
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * See the LICENSE file for details.
+ */
+
 import { differenceInCalendarDays } from "date-fns/differenceInCalendarDays";
 import { isEmpty } from "lodash-es";
 import { v4 as uuidv4 } from "uuid";
@@ -178,6 +184,20 @@ export const shouldHighlightIssueDueDate = (
 
   // if the issue is overdue, highlight the due date
   return targetDateDistance <= 0;
+};
+
+/**
+ * @description text colour class for a due date: crimson once it has passed, yellow when it is today,
+ * and none for completed or cancelled work items
+ * @param date
+ * @param stateGroup
+ * @returns tailwind class name, or an empty string
+ */
+export const getIssueDueDateClassName = (date: string | Date | null, stateGroup: TStateGroups | undefined): string => {
+  if (!shouldHighlightIssueDueDate(date, stateGroup)) return "";
+  const parsedDate = getDate(date);
+  if (!parsedDate) return "";
+  return differenceInCalendarDays(parsedDate, new Date()) < 0 ? "text-label-crimson-text" : "text-label-yellow-text";
 };
 
 export const getIssueBlocksStructure = (block: TIssue): IGanttBlock => ({

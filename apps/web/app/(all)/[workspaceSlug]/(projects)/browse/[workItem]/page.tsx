@@ -1,27 +1,30 @@
+/**
+ * Copyright (c) 2023-present Plane Software, Inc. and contributors
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * See the LICENSE file for details.
+ */
+
 import { useEffect } from "react";
 import { observer } from "mobx-react";
-import { useTheme } from "next-themes";
 import useSWR from "swr";
 // plane imports
 import { useTranslation } from "@plane/i18n";
 import type { TIssue } from "@plane/types";
 import { EIssueServiceType } from "@plane/types";
-import { Loader } from "@plane/ui";
-// assets
-import emptyIssueDark from "@/app/assets/empty-state/search/issues-dark.webp?url";
-import emptyIssueLight from "@/app/assets/empty-state/search/issues-light.webp?url";
+import { EmptyStateDetailed } from "@plane/blocks/empty-state";
+import { Loader } from "@plane/blocks/skeleton";
 // components
-import { EmptyState } from "@/components/common/empty-state";
 import { PageHead } from "@/components/core/page-title";
 // hooks
 import { useAppTheme } from "@/hooks/store/use-app-theme";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProject } from "@/hooks/store/use-project";
 import { useAppRouter } from "@/hooks/use-app-router";
+// layouts
+import { ProjectAuthWrapper } from "@/layouts/auth-layout/project-wrapper";
 // plane web imports
-import { useWorkItemProperties } from "@/plane-web/hooks/use-issue-properties";
-import { ProjectAuthWrapper } from "@/plane-web/layouts/project-wrapper";
-import { WorkItemDetailRoot } from "@/plane-web/components/browse/workItem-detail";
+import { useWorkItemProperties } from "@/hooks/use-issue-properties";
+import { WorkItemDetailRoot } from "@/components/browse/workItem-detail";
 
 import type { Route } from "./+types/page";
 
@@ -29,8 +32,6 @@ export const IssueDetailsPage = observer(function IssueDetailsPage({ params }: R
   // router
   const router = useAppRouter();
   const { workspaceSlug, workItem } = params;
-  // hooks
-  const { resolvedTheme } = useTheme();
   // store hooks
   const { t } = useTranslation();
   const {
@@ -43,7 +44,7 @@ export const IssueDetailsPage = observer(function IssueDetailsPage({ params }: R
   const [projectIdentifier, sequence_id] = workItem.split("-");
 
   // fetching issue details
-  const { data, isLoading, error } = useSWR<TIssue, Error>(
+  const { data, isLoading, error } = useSWR<TIssue, Error & { status?: number }>(
     `ISSUE_DETAIL_${workspaceSlug}_${projectIdentifier}_${sequence_id}`,
     () => fetchIssueWithIdentifier(workspaceSlug.toString(), projectIdentifier, sequence_id)
   );
@@ -84,16 +85,40 @@ export const IssueDetailsPage = observer(function IssueDetailsPage({ params }: R
     }
   }, [workspaceSlug, data, router]);
 
+  if (error && !isLoading && error.status === 403) {
+    return (
+      <EmptyStateDetailed
+        align="center"
+        assetKey="no-access"
+        assetClassName="size-40"
+        title={t("issue.empty_state.no_access.title")}
+        description={t("issue.empty_state.no_access.description")}
+        actions={[
+          {
+            label: t("issue.empty_state.issue_detail.primary_button.text"),
+            variant: "primary",
+            onClick: () => router.push(`/${workspaceSlug}/workspace-views/all-issues/`),
+          },
+        ]}
+      />
+    );
+  }
+
   if (error && !isLoading) {
     return (
-      <EmptyState
-        image={resolvedTheme === "dark" ? emptyIssueDark : emptyIssueLight}
+      <EmptyStateDetailed
+        align="center"
+        assetKey="work-item"
+        assetClassName="size-40"
         title={t("issue.empty_state.issue_detail.title")}
         description={t("issue.empty_state.issue_detail.description")}
-        primaryButton={{
-          text: t("issue.empty_state.issue_detail.primary_button.text"),
-          onClick: () => router.push(`/${workspaceSlug}/workspace-views/all-issues/`),
-        }}
+        actions={[
+          {
+            label: t("issue.empty_state.issue_detail.primary_button.text"),
+            variant: "primary",
+            onClick: () => router.push(`/${workspaceSlug}/workspace-views/all-issues/`),
+          },
+        ]}
       />
     );
   }

@@ -1,3 +1,7 @@
+# Copyright (c) 2023-present Plane Software, Inc. and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# See the LICENSE file for details.
+
 # Python imports
 import os
 from urllib.parse import urlencode
@@ -7,7 +11,6 @@ from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from zxcvbn import zxcvbn
 
 # Django imports
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
@@ -24,11 +27,12 @@ from plane.license.models import Instance
 from plane.db.models import User
 from plane.license.utils.instance_value import get_configuration_value
 from plane.authentication.utils.host import base_host
+from plane.authentication.utils.password import is_password_strong
 from plane.authentication.adapter.error import (
     AuthenticationException,
     AUTHENTICATION_ERROR_CODES,
 )
-from plane.authentication.rate_limit import AuthenticationThrottle
+from plane.authentication.rate_limit import AuthenticationThrottle, throttle_auth_redirect
 
 
 def generate_password_token(user):
@@ -105,6 +109,7 @@ class ForgotPasswordSpaceEndpoint(APIView):
 
 
 class ResetPasswordSpaceEndpoint(View):
+    @throttle_auth_redirect(is_space=True)
     def post(self, request, uidb64, token):
         try:
             # Decode the id from the uidb64
@@ -132,11 +137,10 @@ class ResetPasswordSpaceEndpoint(View):
                 return HttpResponseRedirect(url)
 
             # Check the password complexity
-            results = zxcvbn(password)
-            if results["score"] < 3:
+            if not is_password_strong(password):
                 exc = AuthenticationException(
-                    error_code=AUTHENTICATION_ERROR_CODES["INVALID_PASSWORD"],
-                    error_message="INVALID_PASSWORD",
+                    error_code=AUTHENTICATION_ERROR_CODES["PASSWORD_TOO_WEAK"],
+                    error_message="PASSWORD_TOO_WEAK",
                 )
                 url = f"{base_host(request=request, is_space=True)}/accounts/reset-password/?{urlencode(exc.get_error_dict())}"  # noqa: E501
                 return HttpResponseRedirect(url)
@@ -144,10 +148,12 @@ class ResetPasswordSpaceEndpoint(View):
             # set_password also hashes the password that the user will get
             user.set_password(password)
             user.is_password_autoset = False
+            # The reset link is only sent to the account's mailbox
+            user.is_email_verified = True
             user.save()
 
             return HttpResponseRedirect(base_host(request=request, is_space=True))
-        except DjangoUnicodeDecodeError:
+        except (DjangoUnicodeDecodeError, ValueError, ValidationError, User.DoesNotExist):
             exc = AuthenticationException(
                 error_code=AUTHENTICATION_ERROR_CODES["EXPIRED_PASSWORD_TOKEN"],
                 error_message="EXPIRED_PASSWORD_TOKEN",

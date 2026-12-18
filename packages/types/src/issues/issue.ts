@@ -1,3 +1,9 @@
+/**
+ * Copyright (c) 2023-present Plane Software, Inc. and contributors
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * See the LICENSE file for details.
+ */
+
 import type { TIssuePriorities } from "../issues";
 import type { TStateGroups } from "../state";
 import type { TIssuePublicComment } from "./activity/issue_comment";
@@ -179,7 +185,7 @@ export interface IPublicIssue extends Pick<
 > {
   comments: TIssuePublicComment[];
   reaction_items: IIssuePublicReaction[];
-  vote_items: IPublicVote[];
+  vote_items: IPublicVote[] | null;
 }
 
 type TPublicIssueResponseResults =

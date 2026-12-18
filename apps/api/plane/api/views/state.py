@@ -1,14 +1,19 @@
+# Copyright (c) 2023-present Plane Software, Inc. and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# See the LICENSE file for details.
+
 # Django imports
 from django.db import IntegrityError
 
 # Third party imports
 from rest_framework import status
+from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 from drf_spectacular.utils import OpenApiResponse, OpenApiRequest
 
 # Module imports
 from plane.api.serializers import StateSerializer
-from plane.app.permissions import ProjectEntityPermission
+from plane.app.permissions import ProjectAdminPermission, ProjectEntityPermission
 from plane.db.models import Issue, State
 from .base import BaseAPIView
 from plane.utils.openapi import (
@@ -39,6 +44,11 @@ class StateListCreateAPIEndpoint(BaseAPIView):
     model = State
     permission_classes = [ProjectEntityPermission]
     use_read_replica = True
+
+    def get_permissions(self):
+        if self.request.method in SAFE_METHODS:
+            return [ProjectEntityPermission()]
+        return [ProjectAdminPermission()]
 
     def get_queryset(self):
         return (
@@ -80,7 +90,7 @@ class StateListCreateAPIEndpoint(BaseAPIView):
         Supports external ID tracking for integration purposes.
         """
         try:
-            serializer = StateSerializer(data=request.data, context={"project_id": project_id})
+            serializer = StateSerializer(data=request.data)
             if serializer.is_valid():
                 if (
                     request.data.get("external_id")
@@ -151,7 +161,9 @@ class StateListCreateAPIEndpoint(BaseAPIView):
         return self.paginate(
             request=request,
             queryset=(self.get_queryset()),
-            on_results=lambda states: StateSerializer(states, many=True, fields=self.fields, expand=self.expand).data,
+            on_results=lambda states: StateSerializer(
+                states, many=True, fields=self.fields, expand=self.expand, context={"request": self.request}
+            ).data,
         )
 
 
@@ -162,6 +174,11 @@ class StateDetailAPIEndpoint(BaseAPIView):
     model = State
     permission_classes = [ProjectEntityPermission]
     use_read_replica = True
+
+    def get_permissions(self):
+        if self.request.method in SAFE_METHODS:
+            return [ProjectEntityPermission()]
+        return [ProjectAdminPermission()]
 
     def get_queryset(self):
         return (
@@ -203,6 +220,7 @@ class StateDetailAPIEndpoint(BaseAPIView):
             self.get_queryset().get(pk=state_id),
             fields=self.fields,
             expand=self.expand,
+            context={"request": self.request},
         )
         return Response(serializer.data, status=status.HTTP_200_OK)
 

@@ -1,3 +1,7 @@
+# Copyright (c) 2023-present Plane Software, Inc. and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# See the LICENSE file for details.
+
 # Python imports
 import uuid
 import base64
@@ -13,6 +17,7 @@ from plane.utils.exception_logger import log_exception
 from plane.settings.storage import S3Storage
 from celery import shared_task
 from plane.utils.url import normalize_url_path
+from plane.utils.uuid import is_valid_uuid
 
 
 def get_entity_id_field(entity_type, entity_id):
@@ -33,7 +38,8 @@ def get_entity_id_field(entity_type, entity_id):
 def extract_asset_ids(html, tag):
     try:
         soup = BeautifulSoup(html, "html.parser")
-        return [tag.get("src") for tag in soup.find_all(tag) if tag.get("src")]
+        # Only uploaded assets carry a UUID src; external image URLs must not reach id__in
+        return [tag.get("src") for tag in soup.find_all(tag) if tag.get("src") and is_valid_uuid(tag.get("src"))]
     except Exception as e:
         log_exception(e)
         return []
@@ -73,7 +79,12 @@ def sync_with_external_service(entity_name, description_html):
 
         url = normalize_url_path(f"{live_url}/convert-document/")
 
-        response = requests.post(url, json=data, headers=None)
+        response = requests.post(
+            url,
+            json=data,
+            headers={"live-server-secret-key": settings.LIVE_SERVER_SECRET_KEY},
+            timeout=30,
+        )
         if response.status_code == 200:
             return response.json()
     except requests.RequestException as e:
@@ -141,7 +152,7 @@ def copy_s3_objects_of_description_and_assets(entity_name, entity_identifier, pr
         external_data = sync_with_external_service(entity_name, updated_html)
 
         if external_data:
-            entity.description = external_data.get("description")
+            entity.description_json = external_data.get("description_json")
             entity.description_binary = base64.b64decode(external_data.get("description_binary"))
             entity.save()
 

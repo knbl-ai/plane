@@ -1,3 +1,9 @@
+/**
+ * Copyright (c) 2023-present Plane Software, Inc. and contributors
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * See the LICENSE file for details.
+ */
+
 import type {
   FILTER_FIELD_TYPE,
   TBaseFilterFieldConfig,
@@ -26,6 +32,7 @@ export const createFilterConfig = <P extends TFilterProperty>(config: TFilterCon
  * - operator: The operator to use for the filter.
  */
 export type TCreateFilterConfigParams = Omit<TBaseFilterFieldConfig, "isOperatorEnabled"> & {
+  label?: string; // overrides the filter's default (English) label, e.g. with a translated one
   isEnabled: boolean;
   allowedOperators: Set<TSupportedOperators>;
   rightContent?: React.ReactNode; // content to display on the right side of the filter option in the dropdown

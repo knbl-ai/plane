@@ -1,5 +1,12 @@
+# Copyright (c) 2023-present Plane Software, Inc. and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# See the LICENSE file for details.
+
 # Third party imports
 from rest_framework import serializers
+
+# Python imports
+import re
 
 # Module imports
 from .base import BaseSerializer, DynamicBaseSerializer
@@ -14,6 +21,7 @@ from plane.db.models import (
     DeployBoard,
     ProjectPublicMember,
     IssueSequence,
+    WorkspaceMember,
 )
 from plane.utils.content_validator import (
     validate_html_content,
@@ -27,11 +35,15 @@ class ProjectSerializer(BaseSerializer):
     class Meta:
         model = Project
         fields = "__all__"
-        read_only_fields = ["workspace", "deleted_at"]
+        # Audit fields are set server-side by BaseModel.save().
+        read_only_fields = ["workspace", "deleted_at", "created_by", "updated_by"]
 
     def validate_name(self, name):
         project_id = self.instance.id if self.instance else None
         workspace_id = self.context["workspace_id"]
+
+        if re.match(Project.FORBIDDEN_IDENTIFIER_CHARS_PATTERN, name):
+            raise serializers.ValidationError(detail="PROJECT_NAME_CANNOT_CONTAIN_SPECIAL_CHARACTERS")
 
         project = Project.objects.filter(name=name, workspace_id=workspace_id)
 
@@ -49,6 +61,9 @@ class ProjectSerializer(BaseSerializer):
         project_id = self.instance.id if self.instance else None
         workspace_id = self.context["workspace_id"]
 
+        if re.match(Project.FORBIDDEN_IDENTIFIER_CHARS_PATTERN, identifier):
+            raise serializers.ValidationError(detail="PROJECT_IDENTIFIER_CANNOT_CONTAIN_SPECIAL_CHARACTERS")
+
         project = Project.objects.filter(identifier=identifier, workspace_id=workspace_id)
 
         if project_id:
@@ -62,6 +77,17 @@ class ProjectSerializer(BaseSerializer):
         return identifier
 
     def validate(self, data):
+        # project_lead / default_assignee must be active members of the workspace
+        for field in ("project_lead", "default_assignee"):
+            user = data.get(field)
+            # an unchanged assignment may be resent after the user left the workspace
+            if user is not None and self.instance and getattr(self.instance, f"{field}_id") == user.pk:
+                continue
+            if user is not None and not WorkspaceMember.objects.filter(
+                workspace_id=self.context["workspace_id"], member=user, is_active=True
+            ).exists():
+                raise serializers.ValidationError({field: "The provided user is not a member of this workspace."})
+
         # Validate description content for security
         if "description_html" in data and data["description_html"]:
             is_valid, error_msg, sanitized_html = validate_html_content(str(data["description_html"]))
@@ -148,6 +174,7 @@ class ProjectMemberSerializer(BaseSerializer):
     class Meta:
         model = ProjectMember
         fields = "__all__"
+        read_only_fields = ["deleted_at", "created_by", "updated_by"]
 
 
 class ProjectMemberPreferenceSerializer(BaseSerializer):
@@ -190,6 +217,31 @@ class ProjectMemberInviteSerializer(BaseSerializer):
         fields = "__all__"
 
 
+class ProjectMemberInvitePublicSerializer(BaseSerializer):
+    """Safe read-only serializer for the public project invite GET endpoint.
+
+    Intentionally excludes ``email`` and ``token`` so that an unauthenticated
+    caller cannot retrieve the invitee's email address or the acceptance token
+    (GHSA-2r58-hgv7-635q).
+    """
+
+    project = ProjectLiteSerializer(read_only=True)
+    workspace = WorkspaceLiteSerializer(read_only=True)
+
+    class Meta:
+        model = ProjectMemberInvite
+        fields = [
+            "id",
+            "project",
+            "workspace",
+            "role",
+            "message",
+            "accepted",
+            "responded_at",
+        ]
+        read_only_fields = fields
+
+
 class ProjectIdentifierSerializer(BaseSerializer):
     class Meta:
         model = ProjectIdentifier
@@ -213,7 +265,14 @@ class DeployBoardSerializer(BaseSerializer):
     class Meta:
         model = DeployBoard
         fields = "__all__"
-        read_only_fields = ["workspace", "project", "anchor"]
+        # The published entity is fixed when the board is created from the URL project.
+        read_only_fields = ["workspace", "project", "anchor", "entity_identifier", "entity_name"]
+
+    def validate_intake(self, intake):
+        # A board can only publish an intake from its own project.
+        if intake and intake.project_id != getattr(self.instance, "project_id", None):
+            raise serializers.ValidationError("Intake is not valid please pass a valid intake")
+        return intake
 
 
 class ProjectPublicMemberSerializer(BaseSerializer):

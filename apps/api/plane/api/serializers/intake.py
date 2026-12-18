@@ -1,7 +1,12 @@
+# Copyright (c) 2023-present Plane Software, Inc. and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# See the LICENSE file for details.
+
 # Module imports
 from .base import BaseSerializer
 from .issue import IssueExpandSerializer
 from plane.db.models import IntakeIssue, Issue, State, StateGroup
+from plane.utils.timezone_converter import snooze_day_start
 from rest_framework import serializers
 
 
@@ -13,11 +18,14 @@ class IssueForIntakeSerializer(BaseSerializer):
     content validation and priority assignment for triage workflows.
     """
 
+    description = serializers.JSONField(source="description_json", required=False, allow_null=True)
+
     class Meta:
         model = Issue
         fields = [
             "name",
-            "description",
+            "description",  # Deprecated
+            "description_json",
             "description_html",
             "priority",
         ]
@@ -103,11 +111,23 @@ class IntakeIssueUpdateSerializer(BaseSerializer):
             "updated_at",
         ]
 
+    def validate_duplicate_to(self, value):
+        # A duplicate can only be a work item of the intake's own project
+        if value and value.project_id != self.instance.project_id:
+            raise serializers.ValidationError("Work item must belong to the same project")
+        return value
+
     def validate(self, attrs):
         """
         Validate that if status is being changed to accepted (1),
         the project has a default state to transition to.
         """
+
+        if attrs.get("snoozed_till"):
+            attrs["snoozed_till"] = (
+                snooze_day_start(self.initial_data.get("snoozed_till"), self.instance.project_id)
+                or attrs["snoozed_till"]
+            )
 
         # Check if status is being updated to accepted
         if attrs.get("status") == 1:

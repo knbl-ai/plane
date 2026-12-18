@@ -1,8 +1,13 @@
+/**
+ * Copyright (c) 2023-present Plane Software, Inc. and contributors
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * See the LICENSE file for details.
+ */
+
 import { Outlet } from "react-router";
 // components
 import { ContentWrapper } from "@/components/core/content-wrapper";
 import { ProjectsAppPowerKProvider } from "@/components/power-k/projects-app-provider";
-import { SettingsHeader } from "@/components/settings/header";
 
 export default function SettingsLayout() {
   return (
@@ -10,11 +15,9 @@ export default function SettingsLayout() {
       <ProjectsAppPowerKProvider />
       <div className="relative flex size-full overflow-hidden rounded-lg border border-subtle">
         <main className="relative flex size-full flex-col overflow-hidden">
-          {/* Header */}
-          <SettingsHeader />
           {/* Content */}
-          <ContentWrapper className="p-page-x md:flex w-full bg-surface-1">
-            <div className="size-full overflow-hidden">
+          <ContentWrapper className="w-full bg-surface-1 md:flex">
+            <div className="flex size-full flex-col overflow-hidden">
               <Outlet />
             </div>
           </ContentWrapper>
