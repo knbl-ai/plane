@@ -18,6 +18,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 # Module imports
+from plane.bgtasks.slack_notification_task import send_slack_issue_alert, slack_alerts_enabled
 from plane.db.models import EmailNotificationLog, Issue, User
 from plane.license.utils.instance_value import get_email_configuration
 from plane.settings.redis import redis_instance
@@ -90,6 +91,20 @@ def stack_email_notification():
             receiver_id=receiver_id,
             email_notification_ids=ids,
         )
+
+    # One Slack message per work item, covering all of its receivers
+    if slack_alerts_enabled():
+        notifications_by_issue = {}
+        for notification in email_notifications:
+            notifications_by_issue.setdefault(str(notification.get("entity_identifier")), []).append(
+                {
+                    "receiver_id": str(notification.get("receiver_id")),
+                    "triggered_by_id": str(notification.get("triggered_by_id")),
+                    "data": notification.get("data"),
+                }
+            )
+        for issue_id, notifications in notifications_by_issue.items():
+            send_slack_issue_alert.delay(issue_id=issue_id, notifications=notifications)
 
 
 def create_payload(notification_data):
